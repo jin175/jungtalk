@@ -95,15 +95,17 @@ exports.toggle = async (req, res) => {
 
         conn = await db.getConnection();
 
-        const check = await conn.execute(
+        // 팔로우 대상 회원 확인
+        const target = await conn.execute(
             `SELECT USER_ID FROM SNS_USERS WHERE USER_ID = :targetId`,
             { targetId }
         );
 
-        if (check.rows.length === 0) {
+        if (target.rows.length === 0) {
             return res.status(404).json({ message: '회원을 찾을 수 없습니다.' });
         }
 
+        // 기존 팔로우 여부 확인
         const existing = await conn.execute(
             `SELECT COUNT(*) AS CNT
              FROM SNS_FOLLOWS
@@ -116,6 +118,7 @@ exports.toggle = async (req, res) => {
         let isFollowing;
 
         if (existing.rows[0].CNT > 0) {
+            // 팔로우 취소
             await conn.execute(
                 `DELETE FROM SNS_FOLLOWS
                  WHERE FOLLOWER_ID = :loginUserId
@@ -124,12 +127,40 @@ exports.toggle = async (req, res) => {
             );
 
             isFollowing = false;
+
         } else {
+            // 팔로우 등록
             await conn.execute(
                 `INSERT INTO SNS_FOLLOWS
                  (FOLLOWER_ID, FOLLOWING_ID, CREATED_AT)
                  VALUES (:loginUserId, :targetId, SYSDATE)`,
                 { loginUserId, targetId }
+            );
+
+            // 팔로우한 회원의 닉네임 조회
+            const sender = await conn.execute(
+                `SELECT NICKNAME
+                 FROM SNS_USERS
+                 WHERE USER_ID = :loginUserId`,
+                { loginUserId },
+                { outFormat: oracledb.OUT_FORMAT_OBJECT }
+            );
+
+            const nickname = sender.rows[0]?.NICKNAME || '회원';
+
+            // 상대방에게 팔로우 알림 저장
+            await conn.execute(
+                `INSERT INTO SNS_NOTIFICATIONS
+                 (RECEIVER_ID, SENDER_ID, NOTIFICATION_TYPE,
+                  MESSAGE, IS_READ, CREATED_AT)
+                 VALUES
+                 (:targetId, :loginUserId, 'FOLLOW',
+                  :message, 'N', SYSDATE)`,
+                {
+                    targetId,
+                    loginUserId,
+                    message: `${nickname}님이 회원님을 팔로우했습니다.`
+                }
             );
 
             isFollowing = true;

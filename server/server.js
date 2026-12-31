@@ -10,6 +10,11 @@ const commentRouter = require('./routes/comment');
 const likeRouter = require('./routes/like');
 const followRouter = require('./routes/follow');
 const repostRouter = require('./routes/repost');
+const bookmarkRouter = require('./routes/bookmark');
+const recommendationRouter = require('./routes/recommendation');
+const uploadRouter = require('./routes/upload');
+
+const notificationRouter = require('./routes/notification');
 
 const app = express();
 
@@ -24,9 +29,13 @@ app.use((req, res, next) => {
 app.use('/api/reposts', repostRouter);
 app.use('/api/comments', commentRouter);
 app.use('/api/likes', likeRouter);
+app.use('/api/bookmarks', bookmarkRouter);
 app.use('/api/users', userRouter);
 app.use('/api/posts', postRouter);
 app.use('/api/follows', followRouter);
+app.use('/api/recommendations', recommendationRouter);
+app.use('/api/upload', uploadRouter);
+app.use('/api/notifications', notificationRouter);
 
 app.get('/', (req, res) => {
     res.send('중드톡 서버 실행 성공!');
@@ -38,7 +47,9 @@ app.use((req, res) => {
 
 app.use((err, req, res, next) => {
     console.error(err);
-    res.status(err.status || 500).json({ message: '서버 내부 오류가 발생했습니다.' });
+    res.status(err.status || 500).json({
+        message: '서버 내부 오류가 발생했습니다.'
+    });
 });
 
 const PORT = process.env.PORT || 3000;

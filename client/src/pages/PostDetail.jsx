@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
@@ -23,11 +22,11 @@ function PostDetail() {
     const [likeCount, setLikeCount] = useState(0);
     const [liked, setLiked] = useState(false);
 
-    // 리포스트 상태
     const [repostCount, setRepostCount] = useState(0);
     const [isReposted, setIsReposted] = useState(false);
 
     const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
 
     // 게시글 조회
     async function fetchPost() {
@@ -258,6 +257,17 @@ function PostDetail() {
         }
     }
 
+    // 날짜 및 시간 표시 함수
+    function formatDate(value) {
+        if (!value) return '';
+
+        const date = new Date(value);
+
+        if (Number.isNaN(date.getTime())) return '';
+
+        return date.toLocaleString('ko-KR');
+    }
+
     if (loading) {
         return (
             <Box sx={{ p: 5, textAlign: 'center' }}>
@@ -294,7 +304,7 @@ function PostDetail() {
                         {post.TITLE}
                     </Typography>
 
-                    <Typography color="text.secondary" mb={3}>
+                    <Typography color="text.secondary" mb={1}>
                         작성자:{' '}
                         <Link
                             to={`/users/${post.USER_ID}`}
@@ -306,6 +316,15 @@ function PostDetail() {
                         >
                             {post.NICKNAME}
                         </Link>
+                    </Typography>
+
+                    {/* 게시글 작성 날짜와 시간 */}
+                    <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        mb={3}
+                    >
+                        작성일: {formatDate(post.CREATED_AT)}
                     </Typography>
 
                     <Divider />
@@ -347,25 +366,28 @@ function PostDetail() {
                         </Button>
                     </Box>
 
-                    {/* 게시글 수정 / 삭제 */}
-                    {token && (
-                        <Box sx={{ display: 'flex', gap: 1 }}>
-                            <Button
-                                variant="contained"
-                                onClick={() => navigate(`/posts/${postId}/edit`)}
-                            >
-                                수정
-                            </Button>
+                    {/* 본인 게시글만 수정 / 삭제 표시 */}
+                    {token && user &&
+                        String(user.userId) === String(post.USER_ID) && (
+                            <Box sx={{ display: 'flex', gap: 1 }}>
+                                <Button
+                                    variant="contained"
+                                    onClick={() =>
+                                        navigate(`/posts/${postId}/edit`)
+                                    }
+                                >
+                                    수정
+                                </Button>
 
-                            <Button
-                                variant="outlined"
-                                color="error"
-                                onClick={handleDelete}
-                            >
-                                삭제
-                            </Button>
-                        </Box>
-                    )}
+                                <Button
+                                    variant="outlined"
+                                    color="error"
+                                    onClick={handleDelete}
+                                >
+                                    삭제
+                                </Button>
+                            </Box>
+                        )}
 
                 </Paper>
             )}
@@ -389,7 +411,9 @@ function PostDetail() {
                             minRows={2}
                             placeholder="댓글을 입력해 주세요."
                             value={commentContent}
-                            onChange={e => setCommentContent(e.target.value)}
+                            onChange={e =>
+                                setCommentContent(e.target.value)
+                            }
                             inputProps={{ maxLength: 2000 }}
                         />
 
@@ -421,7 +445,10 @@ function PostDetail() {
                     </Typography>
                 ) : (
                     comments.map(comment => (
-                        <Box key={comment.COMMENT_ID} sx={{ py: 2 }}>
+                        <Box
+                            key={comment.COMMENT_ID}
+                            sx={{ py: 2 }}
+                        >
 
                             <Box sx={{
                                 display: 'flex',
@@ -432,17 +459,22 @@ function PostDetail() {
                                     {comment.NICKNAME}
                                 </Typography>
 
-                                {token && (
-                                    <Button
-                                        size="small"
-                                        color="error"
-                                        onClick={() =>
-                                            handleCommentDelete(comment.COMMENT_ID)
-                                        }
-                                    >
-                                        삭제
-                                    </Button>
-                                )}
+                                {/* 본인 댓글만 삭제 버튼 표시 */}
+                                {token && user &&
+                                    String(user.userId) ===
+                                    String(comment.USER_ID) && (
+                                        <Button
+                                            size="small"
+                                            color="error"
+                                            onClick={() =>
+                                                handleCommentDelete(
+                                                    comment.COMMENT_ID
+                                                )
+                                            }
+                                        >
+                                            삭제
+                                        </Button>
+                                    )}
                             </Box>
 
                             <Typography sx={{
@@ -456,9 +488,7 @@ function PostDetail() {
                                 variant="caption"
                                 color="text.secondary"
                             >
-                                {comment.CREATED_AT
-                                    ? new Date(comment.CREATED_AT).toLocaleString()
-                                    : ''}
+                                {formatDate(comment.CREATED_AT)}
                             </Typography>
 
                             <Divider sx={{ mt: 2 }} />

@@ -78,7 +78,7 @@ exports.login = async (req, res) => {
         conn = await db.getConnection();
 
         const result = await conn.execute(
-            `SELECT USER_ID, LOGIN_ID, PASSWORD, NICKNAME
+            `SELECT USER_ID, LOGIN_ID, PASSWORD, NICKNAME, PROFILE_IMAGE
              FROM SNS_USERS
              WHERE LOGIN_ID = :loginId`,
             { loginId },
@@ -108,7 +108,8 @@ exports.login = async (req, res) => {
             user: {
                 userId: user.USER_ID,
                 loginId: user.LOGIN_ID,
-                nickname: user.NICKNAME
+                nickname: user.NICKNAME,
+                profileImage: user.PROFILE_IMAGE
             }
         });
 
@@ -138,7 +139,9 @@ exports.myPosts = async (req, res) => {
                 P.POST_ID,
                 P.TITLE,
                 P.CREATED_AT,
+                P.IMAGE_URL,
                 U.NICKNAME,
+                U.PROFILE_IMAGE,
                 C.CATEGORY_NAME
              FROM SNS_POSTS P
              JOIN SNS_USERS U ON P.USER_ID = U.USER_ID
@@ -177,7 +180,9 @@ exports.myLikes = async (req, res) => {
                 P.POST_ID,
                 P.TITLE,
                 P.CREATED_AT,
+                P.IMAGE_URL,
                 U.NICKNAME,
+                U.PROFILE_IMAGE,
                 C.CATEGORY_NAME
              FROM SNS_POST_LIKES L
              JOIN SNS_POSTS P ON L.POST_ID = P.POST_ID
@@ -199,8 +204,6 @@ exports.myLikes = async (req, res) => {
     }
 };
 
-
-
 // 내가 리포스트한 게시글
 exports.myReposts = async (req, res) => {
     let conn;
@@ -219,10 +222,12 @@ exports.myReposts = async (req, res) => {
                 P.POST_ID,
                 P.TITLE,
                 P.CREATED_AT,
+                P.IMAGE_URL,
                 U.NICKNAME,
+                U.PROFILE_IMAGE,
                 C.CATEGORY_NAME,
                 R.CREATED_AT AS REPOSTED_AT
-             FROM SNS_REPOSTS R
+             FROM SNS_POST_REPOSTS R
              JOIN SNS_POSTS P ON R.POST_ID = P.POST_ID
              JOIN SNS_USERS U ON P.USER_ID = U.USER_ID
              JOIN SNS_CATEGORIES C ON P.CATEGORY_ID = C.CATEGORY_ID
@@ -242,6 +247,47 @@ exports.myReposts = async (req, res) => {
     }
 };
 
+// 프로필 이미지 저장
+exports.updateProfileImage = async (req, res) => {
+    let conn;
+
+    try {
+        const userId = getLoginUser(req);
+
+        if (!userId) {
+            return res.status(401).json({ message: '로그인이 필요합니다.' });
+        }
+
+        const { imageUrl } = req.body;
+
+        if (!imageUrl || !imageUrl.startsWith('https://res.cloudinary.com/')) {
+            return res.status(400).json({ message: '올바른 이미지 주소가 아닙니다.' });
+        }
+
+        conn = await db.getConnection();
+
+        await conn.execute(
+            `UPDATE SNS_USERS
+             SET PROFILE_IMAGE = :imageUrl
+             WHERE USER_ID = :userId`,
+            { imageUrl, userId }
+        );
+
+        await conn.commit();
+
+        res.json({
+            success: true,
+            message: '프로필 이미지가 변경되었습니다.',
+            profileImage: imageUrl
+        });
+
+    } catch (err) {
+        console.error('프로필 이미지 저장 오류:', err);
+        res.status(500).json({ message: '프로필 이미지 저장 실패' });
+    } finally {
+        if (conn) await conn.close();
+    }
+};
 
 // 다른 사용자 프로필 조회
 exports.profile = async (req, res) => {
@@ -250,11 +296,17 @@ exports.profile = async (req, res) => {
     try {
         const userId = Number(req.params.userId);
 
+        if (!Number.isInteger(userId) || userId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: '올바르지 않은 사용자 번호입니다.'
+            });
+        }
+
         conn = await db.getConnection();
 
-        // 사용자 정보
         const userResult = await conn.execute(
-            `SELECT USER_ID, NICKNAME, CREATED_AT
+            `SELECT USER_ID, NICKNAME, PROFILE_IMAGE, BANNER_IMAGE, CREATED_AT
              FROM SNS_USERS
              WHERE USER_ID = :userId`,
             { userId },
@@ -268,13 +320,14 @@ exports.profile = async (req, res) => {
             });
         }
 
-        // 해당 사용자가 작성한 게시글
         const postResult = await conn.execute(
             `SELECT
                 P.POST_ID,
                 P.TITLE,
                 P.CREATED_AT,
+                P.IMAGE_URL,
                 U.NICKNAME,
+                U.PROFILE_IMAGE,
                 C.CATEGORY_NAME
              FROM SNS_POSTS P
              JOIN SNS_USERS U ON P.USER_ID = U.USER_ID
@@ -300,3 +353,44 @@ exports.profile = async (req, res) => {
 };
 
 
+// 배너 이미지 저장
+exports.updateBannerImage = async (req, res) => {
+    let conn;
+
+    try {
+        const userId = getLoginUser(req);
+
+        if (!userId) {
+            return res.status(401).json({ message: '로그인이 필요합니다.' });
+        }
+
+        const { imageUrl } = req.body;
+
+        if (!imageUrl || !imageUrl.startsWith('https://res.cloudinary.com/')) {
+            return res.status(400).json({ message: '올바른 이미지 주소가 아닙니다.' });
+        }
+
+        conn = await db.getConnection();
+
+        await conn.execute(
+            `UPDATE SNS_USERS
+             SET BANNER_IMAGE = :imageUrl
+             WHERE USER_ID = :userId`,
+            { imageUrl, userId }
+        );
+
+        await conn.commit();
+
+        res.json({
+            success: true,
+            message: '배너 이미지가 변경되었습니다.',
+            bannerImage: imageUrl
+        });
+
+    } catch (err) {
+        console.error('배너 이미지 저장 오류:', err);
+        res.status(500).json({ message: '배너 이미지 저장 실패' });
+    } finally {
+        if (conn) await conn.close();
+    }
+};
