@@ -1,16 +1,41 @@
-
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 
 import {
     Box, Paper, Typography, TextField, Button,
-    MenuItem, Alert, Stack, IconButton
+    MenuItem, Alert, Stack, IconButton, Divider
 } from '@mui/material';
 
 import ImageRoundedIcon from '@mui/icons-material/ImageRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
 
 const API = 'http://localhost:3000/api';
+
+const mainColor = '#171717';
+const backgroundColor = '#FAF8F5';
+const lightColor = '#F1EAE2';
+const borderColor = '#E8DED3';
+const pointColor = '#A1846A';
+
+const inputStyle = {
+    '& .MuiOutlinedInput-root': {
+        borderRadius: 2.5,
+        backgroundColor: '#FAF8F5',
+        '& fieldset': {
+            borderColor: borderColor
+        },
+        '&:hover fieldset': {
+            borderColor: pointColor
+        },
+        '&.Mui-focused fieldset': {
+            borderColor: pointColor
+        }
+    },
+    '& label.Mui-focused': {
+        color: pointColor
+    }
+};
 
 function PostAdd() {
     const navigate = useNavigate();
@@ -30,6 +55,7 @@ function PostAdd() {
         async function fetchCategories() {
             try {
                 const res = await fetch(`${API}/posts/categories`);
+
                 if (!res.ok) throw new Error();
 
                 const data = await res.json();
@@ -53,41 +79,45 @@ function PostAdd() {
 
     useEffect(() => {
         return () => {
-            images.forEach(image => URL.revokeObjectURL(image.preview));
+            images.forEach(image => {
+                URL.revokeObjectURL(image.preview);
+            });
         };
     }, [images]);
 
     const handleImageChange = (e) => {
-        const files = Array.from(e.target.files || []);
+        const file = e.target.files?.[0];
 
-        const validFiles = files.filter(file => {
-            if (!file.type.startsWith('image/')) return false;
+        if (!file) return;
 
-            if (file.size > 10 * 1024 * 1024) {
-                setMessage('이미지는 한 장당 10MB 이하로 선택해 주세요.');
-                return false;
-            }
+        if (!file.type.startsWith('image/')) {
+            setMessage('이미지 파일만 선택해 주세요.');
+            e.target.value = '';
+            return;
+        }
 
-            return true;
-        });
+        if (file.size > 10 * 1024 * 1024) {
+            setMessage('이미지는 10MB 이하로 선택해 주세요.');
+            e.target.value = '';
+            return;
+        }
 
-        setImages(prev => [
-            ...prev,
-            ...validFiles.map(file => ({
-                file,
-                preview: URL.createObjectURL(file)
-            }))
-        ]);
+        setImages([{
+            file,
+            preview: URL.createObjectURL(file)
+        }]);
 
+        setMessage('');
         e.target.value = '';
     };
 
-    const removeImage = (index) => {
-        setImages(prev => prev.filter((_, i) => i !== index));
+    const removeImage = () => {
+        setImages([]);
     };
 
     const uploadImage = async (file, token) => {
         const formData = new FormData();
+
         formData.append('image', file);
         formData.append('type', 'post');
 
@@ -128,18 +158,12 @@ function PostAdd() {
         setSubmitting(true);
 
         try {
-            // 이미지 Cloudinary 업로드
-            const imageUrls = [];
+            let imageUrl = null;
 
-            for (const image of images) {
-                const url = await uploadImage(image.file, token);
-                imageUrls.push(url);
+            if (images.length > 0) {
+                imageUrl = await uploadImage(images[0].file, token);
             }
 
-            // 현재 DB IMAGE_URL 컬럼은 단일 URL 저장
-            const imageUrl = imageUrls[0] || null;
-
-            // 게시글 등록
             const response = await fetch(`${API}/posts`, {
                 method: 'POST',
                 headers: {
@@ -164,11 +188,14 @@ function PostAdd() {
             navigate('/posts');
 
         } catch (error) {
-            setMessage(error.message || '게시글 작성 중 오류가 발생했습니다.');
+            setMessage(
+                error.message || '게시글 작성 중 오류가 발생했습니다.'
+            );
         } finally {
             setSubmitting(false);
         }
     };
+
 
     return (
         <Box
@@ -176,180 +203,240 @@ function PostAdd() {
                 maxWidth: 800,
                 mx: 'auto',
                 p: { xs: 2, md: 3 },
-                minHeight: '100vh',
-                backgroundColor: '#FAF8F5'
+                backgroundColor
             }}
         >
             <Paper
                 sx={{
                     p: { xs: 2.5, md: 4 },
                     borderRadius: 3,
-                    border: '1px solid #E8DED3',
+                    border: `1px solid ${borderColor}`,
                     boxShadow: 'none'
                 }}
             >
-                <Typography variant="h4" fontWeight="bold" mb={3} color="#171717">
-                    게시글 작성
-                </Typography>
-
-                <Box component="form" onSubmit={handleSubmit}>
-                    <TextField
-                        select
-                        fullWidth
-                        label="카테고리"
-                        value={categoryId}
-                        onChange={e => setCategoryId(e.target.value)}
-                        margin="normal"
-                        required
+                {/* 상단 제목 */}
+                <Stack direction="row" alignItems="center" spacing={1.5}>
+                    <Box
+                        sx={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 2.5,
+                            backgroundColor: lightColor,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: pointColor
+                        }}
                     >
-                        {categories.map(item => (
-                            <MenuItem
-                                key={item.CATEGORY_ID}
-                                value={item.CATEGORY_ID}
-                            >
-                                {item.CATEGORY_NAME}
-                            </MenuItem>
-                        ))}
-                    </TextField>
+                        <EditRoundedIcon />
+                    </Box>
 
-                    <TextField
-                        fullWidth
-                        label="제목"
-                        margin="normal"
-                        value={title}
-                        onChange={e => setTitle(e.target.value)}
-                        required
-                    />
-
-                    <TextField
-                        fullWidth
-                        label="내용"
-                        margin="normal"
-                        multiline
-                        rows={10}
-                        value={content}
-                        onChange={e => setContent(e.target.value)}
-                        required
-                    />
-
-                    <Box mt={3}>
-                        <input
-                            ref={fileInputRef}
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            hidden
-                            onChange={handleImageChange}
-                        />
-
-                        <Button
-                            variant="outlined"
-                            startIcon={<ImageRoundedIcon />}
-                            onClick={() => fileInputRef.current?.click()}
-                            sx={{
-                                borderColor: '#A1846A',
-                                color: '#171717',
-                                borderRadius: 3
-                            }}
-                        >
-                            사진 첨부
-                        </Button>
-
+                    <Box>
                         <Typography
-                            variant="caption"
-                            display="block"
-                            color="text.secondary"
-                            mt={1}
+                            variant="h5"
+                            fontWeight={800}
+                            color={mainColor}
                         >
-                            이미지 최대 10MB · 여러 장 선택 가능
+                            새 게시글 작성
                         </Typography>
 
-                        {images.length > 0 && (
+                        <Typography variant="body2" color="text.secondary">
+                            좋아하는 이야기를 자유롭게 공유해 보세요.
+                        </Typography>
+                    </Box>
+                </Stack>
+
+                <Divider sx={{ my: 3, borderColor }} />
+
+                <Box component="form" onSubmit={handleSubmit}>
+                    <Stack spacing={2}>
+                        {/* 카테고리 */}
+                        <TextField
+                            select
+                            fullWidth
+                            label="카테고리"
+                            value={categoryId}
+                            onChange={e => setCategoryId(e.target.value)}
+                            required
+                            sx={inputStyle}
+                        >
+                            {categories.map(item => (
+                                <MenuItem
+                                    key={item.CATEGORY_ID}
+                                    value={item.CATEGORY_ID}
+                                >
+                                    {item.CATEGORY_NAME}
+                                </MenuItem>
+                            ))}
+                        </TextField>
+
+                        {/* 제목 */}
+                        <TextField
+                            fullWidth
+                            label="제목"
+                            placeholder="게시글 제목을 입력해 주세요."
+                            value={title}
+                            onChange={e => setTitle(e.target.value)}
+                            required
+                            sx={inputStyle}
+                        />
+
+                        {/* 내용 */}
+                        <TextField
+                            fullWidth
+                            label="내용"
+                            placeholder="어떤 이야기를 나누고 싶으신가요?"
+                            multiline
+                            rows={7}
+                            value={content}
+                            onChange={e => setContent(e.target.value)}
+                            required
+                            sx={inputStyle}
+                        />
+
+                        {/* 사진 첨부 */}
+                        <Box>
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                hidden
+                                onChange={handleImageChange}
+                            />
+
                             <Stack
                                 direction="row"
-                                flexWrap="wrap"
-                                gap={1.5}
-                                mt={2}
+                                alignItems="center"
+                                spacing={1.5}
                             >
-                                {images.map((image, index) => (
+                                <Button
+                                    variant="outlined"
+                                    startIcon={<ImageRoundedIcon />}
+                                    onClick={() => fileInputRef.current?.click()}
+                                    sx={{
+                                        borderColor,
+                                        color: pointColor,
+                                        borderRadius: 2,
+                                        px: 2,
+                                        py: 1,
+                                        fontWeight: 'bold',
+                                        '&:hover': {
+                                            borderColor: pointColor,
+                                            backgroundColor: lightColor
+                                        }
+                                    }}
+                                >
+                                    사진 첨부
+                                </Button>
+
+                                <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                >
+                                    이미지 1장 · 최대 10MB
+                                </Typography>
+                            </Stack>
+
+                            {/* 이미지 미리보기 */}
+                            {images.length > 0 && (
+                                <Box
+                                    sx={{
+                                        width: 140,
+                                        height: 140,
+                                        position: 'relative',
+                                        mt: 2
+                                    }}
+                                >
                                     <Box
-                                        key={`${image.file.name}-${index}`}
+                                        component="img"
+                                        src={images[0].preview}
+                                        alt="첨부 이미지"
                                         sx={{
-                                            width: 130,
-                                            height: 130,
-                                            position: 'relative'
+                                            width: '100%',
+                                            height: '100%',
+                                            objectFit: 'cover',
+                                            borderRadius: 2,
+                                            border: `1px solid ${borderColor}`
+                                        }}
+                                    />
+
+                                    <IconButton
+                                        size="small"
+                                        onClick={removeImage}
+                                        sx={{
+                                            position: 'absolute',
+                                            top: 5,
+                                            right: 5,
+                                            backgroundColor: mainColor,
+                                            color: '#fff',
+                                            '&:hover': {
+                                                backgroundColor: '#444'
+                                            }
                                         }}
                                     >
-                                        <Box
-                                            component="img"
-                                            src={image.preview}
-                                            alt="첨부 이미지"
-                                            sx={{
-                                                width: '100%',
-                                                height: '100%',
-                                                objectFit: 'cover',
-                                                borderRadius: 2
-                                            }}
-                                        />
+                                        <CloseRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                </Box>
+                            )}
+                        </Box>
 
-                                        <IconButton
-                                            size="small"
-                                            onClick={() => removeImage(index)}
-                                            sx={{
-                                                position: 'absolute',
-                                                top: 4,
-                                                right: 4,
-                                                backgroundColor: '#171717',
-                                                '& .MuiSvgIcon-root': {
-                                                    color: '#fff'
-                                                }
-                                            }}
-                                        >
-                                            <CloseRoundedIcon fontSize="small" />
-                                        </IconButton>
-                                    </Box>
-                                ))}
-                            </Stack>
+                        {/* 오류 메시지 */}
+                        {message && (
+                            <Alert severity="error">
+                                {message}
+                            </Alert>
                         )}
-                    </Box>
 
-                    {message && (
-                        <Alert severity="error" sx={{ mt: 2 }}>
-                            {message}
-                        </Alert>
-                    )}
+                        <Divider sx={{ borderColor }} />
 
-                    <Box display="flex" gap={1} mt={3}>
-                        <Button
-                            type="submit"
-                            variant="contained"
-                            fullWidth
-                            disabled={submitting}
-                            sx={{
-                                backgroundColor: '#171717',
-                                borderRadius: 3,
-                                py: 1.3,
-                                '&:hover': { backgroundColor: '#333' }
-                            }}
+                        {/* 하단 버튼 */}
+                        <Stack
+                            direction="row"
+                            justifyContent="flex-end"
+                            spacing={1}
                         >
-                            {submitting ? '이미지 업로드 및 등록 중...' : '등록'}
-                        </Button>
+                            <Button
+                                component={Link}
+                                to="/posts"
+                                variant="outlined"
+                                disabled={submitting}
+                                sx={{
+                                    minWidth: 90,
+                                    borderColor,
+                                    color: mainColor,
+                                    borderRadius: 2,
+                                    py: 1.2,
+                                    '&:hover': {
+                                        backgroundColor: lightColor,
+                                        borderColor: pointColor
+                                    }
+                                }}
+                            >
+                                취소
+                            </Button>
 
-                        <Button
-                            component={Link}
-                            to="/posts"
-                            variant="outlined"
-                            fullWidth
-                            disabled={submitting}
-                            sx={{
-                                borderColor: '#A1846A',
-                                color: '#171717',
-                                borderRadius: 3
-                            }}
-                        >
-                            취소
-                        </Button>
-                    </Box>
+                            <Button
+                                type="submit"
+                                variant="contained"
+                                disabled={submitting}
+                                sx={{
+                                    minWidth: 130,
+                                    backgroundColor: mainColor,
+                                    color: '#fff',
+                                    borderRadius: 2,
+                                    py: 1.2,
+                                    fontWeight: 'bold',
+                                    boxShadow: 'none',
+                                    '&:hover': {
+                                        backgroundColor: '#333',
+                                        boxShadow: 'none'
+                                    }
+                                }}
+                            >
+                                {submitting ? '등록 중...' : '게시글 등록'}
+                            </Button>
+                        </Stack>
+                    </Stack>
                 </Box>
             </Paper>
         </Box>

@@ -1,4 +1,3 @@
-
 import { useEffect, useState, useRef } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 
@@ -23,8 +22,6 @@ import VideocamRoundedIcon from '@mui/icons-material/VideocamRounded';
 import GifBoxRoundedIcon from '@mui/icons-material/GifBoxRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
-
-
 import FavoriteBorderRoundedIcon from '@mui/icons-material/FavoriteBorderRounded';
 import FavoriteRoundedIcon from '@mui/icons-material/FavoriteRounded';
 import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
@@ -82,10 +79,7 @@ function RecommendationRanking({
 
             {loading ? (
                 <Box sx={{ textAlign: 'center', py: 2 }}>
-                    <CircularProgress
-                        size={23}
-                        sx={{ color: pointColor }}
-                    />
+                    <CircularProgress size={23} sx={{ color: pointColor }} />
                 </Box>
             ) : items.length === 0 ? (
                 <Typography
@@ -194,10 +188,10 @@ function Posts() {
 
     const [writeContent, setWriteContent] = useState('');
     const [attachments, setAttachments] = useState([]);
+    const [submitting, setSubmitting] = useState(false);
 
     const navigate = useNavigate();
 
-    // 추천 순위
     const [dramas, setDramas] = useState([]);
     const [movies, setMovies] = useState([]);
     const [actors, setActors] = useState([]);
@@ -261,8 +255,7 @@ function Posts() {
         };
     }, []);
 
-
-
+    // 좋아요, 재게시, 북마크 처리
     const handleFeedAction = async (type, postId) => {
         if (!token) {
             alert('로그인이 필요합니다.');
@@ -293,14 +286,11 @@ function Posts() {
                     ...(type === 'bookmarks' && { bookmarked: data.bookmarked })
                 }
             }));
-
         } catch (error) {
             console.error(error);
             alert('서버 연결에 실패했습니다.');
         }
     };
-
-
 
     // 기존 좋아요, 재게시, 북마크 상태 불러오기
     useEffect(() => {
@@ -315,6 +305,7 @@ function Posts() {
                 };
 
                 const bookmarkRes = await fetch(`${API}/bookmarks`, { headers });
+
                 const bookmarkData = bookmarkRes.ok
                     ? await bookmarkRes.json()
                     : [];
@@ -331,8 +322,13 @@ function Posts() {
                             fetch(`${API}/reposts/${post.POST_ID}`, { headers })
                         ]);
 
-                        const likeData = likeRes.ok ? await likeRes.json() : {};
-                        const repostData = repostRes.ok ? await repostRes.json() : {};
+                        const likeData = likeRes.ok
+                            ? await likeRes.json()
+                            : {};
+
+                        const repostData = repostRes.ok
+                            ? await repostRes.json()
+                            : {};
 
                         return {
                             postId: post.POST_ID,
@@ -368,10 +364,6 @@ function Posts() {
         };
     }, [posts, token]);
 
-
-
-
-
     // 추천 순위 조회
     useEffect(() => {
         let cancelled = false;
@@ -394,7 +386,6 @@ function Posts() {
 
                         const data = await response.json();
 
-                        // 추천을 한 명 이상 받은 콘텐츠만 순위에 표시
                         return (Array.isArray(data) ? data : [])
                             .filter(item => Number(item.RECOMMEND_COUNT) > 0)
                             .sort((a, b) => {
@@ -477,7 +468,107 @@ function Posts() {
         setCategory('전체');
     };
 
-    // 파일 미리보기 추가
+    // 홈에서 바로 게시글 등록
+    const handleQuickSubmit = async () => {
+        if (!token) {
+            alert('로그인이 필요합니다.');
+            navigate('/login');
+            return;
+        }
+
+        if (!writeContent.trim()) {
+            alert('내용을 입력해 주세요.');
+            return;
+        }
+
+        if (attachments.length > 1) {
+            alert('현재는 사진 한 장만 등록할 수 있습니다.');
+            return;
+        }
+
+        if (attachments.some(item => item.type === 'video')) {
+            alert('현재는 사진만 등록할 수 있습니다.');
+            return;
+        }
+
+        setSubmitting(true);
+
+        try {
+            let imageUrl = null;
+
+            if (attachments.length > 0) {
+                const formData = new FormData();
+
+                formData.append('image', attachments[0].file);
+                formData.append('type', 'post');
+
+                const uploadRes = await fetch(`${API}/upload`, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: formData
+                });
+
+                const uploadData = await uploadRes.json();
+
+                if (!uploadRes.ok) {
+                    throw new Error(uploadData.message || '사진 업로드 실패');
+                }
+
+                imageUrl = uploadData.imageUrl;
+            }
+
+            const categoryRes = await fetch(`${API}/posts/categories`);
+            const categoryData = await categoryRes.json();
+
+            if (!categoryRes.ok || categoryData.length === 0) {
+                throw new Error('카테고리를 불러오지 못했습니다.');
+            }
+
+            const selectedCategory =
+                categoryData.find(
+                    item => item.CATEGORY_NAME === category
+                ) || categoryData[0];
+
+            const response = await fetch(`${API}/posts`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    categoryId: selectedCategory.CATEGORY_ID,
+                    title: writeContent.trim().slice(0, 40),
+                    content: writeContent.trim(),
+                    imageUrl
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.message || '게시글 등록에 실패했습니다.'
+                );
+            }
+
+            alert('게시글이 등록되었습니다!');
+
+            setWriteContent('');
+            setAttachments([]);
+
+            const postsRes = await fetch(`${API}/posts`);
+            const postsData = await postsRes.json();
+
+            setPosts(Array.isArray(postsData) ? postsData : []);
+        } catch (error) {
+            alert(error.message || '게시글 등록 중 오류가 발생했습니다.');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
     const addFiles = (event, type) => {
         const files = Array.from(event.target.files || []);
 
@@ -492,7 +583,6 @@ function Posts() {
         event.target.value = '';
     };
 
-    // 첨부 파일 삭제
     const removeAttachment = id => {
         setAttachments(prev => prev.filter(file => file.id !== id));
     };
@@ -578,6 +668,13 @@ function Posts() {
                     <Box sx={{ px: 1, py: 1.5 }}>
                         <Stack direction="row" alignItems="center" spacing={1.5}>
                             <Avatar
+                                src={
+                                    user?.profileImage ||
+                                    user?.profileImageUrl ||
+                                    user?.PROFILE_IMAGE ||
+                                    user?.PROFILE_IMAGE_URL ||
+                                    ''
+                                }
                                 sx={{
                                     width: 46,
                                     height: 46,
@@ -595,6 +692,7 @@ function Posts() {
                                 <Typography fontWeight="bold" noWrap color={mainColor}>
                                     {user?.nickname || 'JungTalk'}
                                 </Typography>
+
                                 <Typography variant="caption" color="text.secondary">
                                     중국 드라마 팬 커뮤니티
                                 </Typography>
@@ -712,8 +810,19 @@ function Posts() {
                             border: `1px solid ${borderColor}`
                         }}
                     >
-                        <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                        <Stack
+                            direction="row"
+                            spacing={1.5}
+                            alignItems="flex-start"
+                        >
                             <Avatar
+                                src={
+                                    user?.profileImage ||
+                                    user?.profileImageUrl ||
+                                    user?.PROFILE_IMAGE ||
+                                    user?.PROFILE_IMAGE_URL ||
+                                    ''
+                                }
                                 sx={{
                                     width: 44,
                                     height: 44,
@@ -765,7 +874,8 @@ function Posts() {
                                     <Box
                                         sx={{
                                             display: 'grid',
-                                            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                                            gridTemplateColumns:
+                                                'repeat(2, minmax(0, 1fr))',
                                             gap: 1,
                                             mt: 1.5
                                         }}
@@ -808,12 +918,15 @@ function Posts() {
 
                                                 <IconButton
                                                     size="small"
-                                                    onClick={() => removeAttachment(item.id)}
+                                                    onClick={() =>
+                                                        removeAttachment(item.id)
+                                                    }
                                                     sx={{
                                                         position: 'absolute',
                                                         top: 6,
                                                         right: 6,
-                                                        backgroundColor: 'rgba(23,23,23,0.7)',
+                                                        backgroundColor:
+                                                            'rgba(23,23,23,0.7)',
                                                         color: whiteColor,
                                                         '& .MuiSvgIcon-root': {
                                                             color: whiteColor
@@ -869,7 +982,9 @@ function Posts() {
                                     <Stack direction="row" spacing={0.5}>
                                         <Button
                                             startIcon={<ImageRoundedIcon />}
-                                            onClick={() => imageInputRef.current?.click()}
+                                            onClick={() =>
+                                                imageInputRef.current?.click()
+                                            }
                                             sx={attachButtonStyle}
                                             disabled={!token}
                                         >
@@ -878,7 +993,9 @@ function Posts() {
 
                                         <Button
                                             startIcon={<VideocamRoundedIcon />}
-                                            onClick={() => videoInputRef.current?.click()}
+                                            onClick={() =>
+                                                videoInputRef.current?.click()
+                                            }
                                             sx={attachButtonStyle}
                                             disabled={!token}
                                         >
@@ -887,7 +1004,9 @@ function Posts() {
 
                                         <Button
                                             startIcon={<GifBoxRoundedIcon />}
-                                            onClick={() => gifInputRef.current?.click()}
+                                            onClick={() =>
+                                                gifInputRef.current?.click()
+                                            }
                                             sx={attachButtonStyle}
                                             disabled={!token}
                                         >
@@ -896,13 +1015,14 @@ function Posts() {
                                     </Stack>
 
                                     <Button
-                                        component={Link}
-                                        to={token ? '/posts/add' : '/login'}
+                                        onClick={handleQuickSubmit}
                                         variant="contained"
+                                        disabled={submitting}
                                         startIcon={<EditRoundedIcon />}
                                         sx={{
                                             borderRadius: 5,
-                                            px: 2.5,
+                                            px: 3,
+                                            py: 1,
                                             backgroundColor: mainColor,
                                             color: whiteColor,
                                             fontWeight: 'bold',
@@ -916,7 +1036,7 @@ function Posts() {
                                             }
                                         }}
                                     >
-                                        글 작성하기
+                                        {submitting ? '등록 중...' : '등록하기'}
                                     </Button>
                                 </Stack>
                             </Box>
@@ -932,7 +1052,9 @@ function Posts() {
                             overflowX: 'auto',
                             py: 0.5,
                             mb: 1.5,
-                            '&::-webkit-scrollbar': { display: 'none' }
+                            '&::-webkit-scrollbar': {
+                                display: 'none'
+                            }
                         }}
                     >
                         {selectCategories.map(item => (
@@ -943,14 +1065,22 @@ function Posts() {
                                     flexShrink: 0,
                                     borderRadius: 5,
                                     px: 2,
-                                    fontWeight: category === item ? 'bold' : 'medium',
-                                    color: category === item ? whiteColor : mainColor,
-                                    backgroundColor: category === item ? mainColor : whiteColor,
+                                    fontWeight:
+                                        category === item ? 'bold' : 'medium',
+                                    color:
+                                        category === item
+                                            ? whiteColor
+                                            : mainColor,
+                                    backgroundColor:
+                                        category === item
+                                            ? mainColor
+                                            : whiteColor,
                                     border: `1px solid ${borderColor}`,
                                     '&:hover': {
-                                        backgroundColor: category === item
-                                            ? '#333333'
-                                            : lightColor
+                                        backgroundColor:
+                                            category === item
+                                                ? '#333333'
+                                                : lightColor
                                     }
                                 }}
                             >
@@ -979,17 +1109,30 @@ function Posts() {
 
                     {loading ? (
                         <Box sx={{ textAlign: 'center', py: 6 }}>
-                            <CircularProgress sx={{ color: pointColor }} size={30} />
+                            <CircularProgress
+                                sx={{ color: pointColor }}
+                                size={30}
+                            />
                         </Box>
                     ) : message ? null : posts.length === 0 ? (
                         <Box sx={{ textAlign: 'center', py: 7 }}>
                             <ForumRoundedIcon
-                                sx={{ fontSize: 45, color: pointColor, mb: 1 }}
+                                sx={{
+                                    fontSize: 45,
+                                    color: pointColor,
+                                    mb: 1
+                                }}
                             />
+
                             <Typography color="text.secondary">
                                 아직 게시글이 없습니다.
                             </Typography>
-                            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+
+                            <Typography
+                                variant="body2"
+                                color="text.secondary"
+                                sx={{ mt: 0.5 }}
+                            >
                                 첫 번째 이야기를 작성해 보세요!
                             </Typography>
                         </Box>
@@ -1037,10 +1180,17 @@ function Posts() {
                                             </Avatar>
 
                                             <Box>
-                                                <Typography fontWeight="bold" color={mainColor}>
+                                                <Typography
+                                                    fontWeight="bold"
+                                                    color={mainColor}
+                                                >
                                                     {post.NICKNAME || '익명'}
                                                 </Typography>
-                                                <Typography variant="caption" color="text.secondary">
+
+                                                <Typography
+                                                    variant="caption"
+                                                    color="text.secondary"
+                                                >
                                                     {formatDate(post.CREATED_AT)}
                                                     {' · '}
                                                     {post.CATEGORY_NAME || '일반'}
@@ -1078,7 +1228,6 @@ function Posts() {
                                             </Typography>
                                         )}
 
-
                                         {/* 게시글 이미지 */}
                                         {post.IMAGE_URL && (
                                             <Box
@@ -1086,7 +1235,8 @@ function Posts() {
                                                 src={post.IMAGE_URL}
                                                 alt="게시글 이미지"
                                                 onError={e => {
-                                                    e.currentTarget.style.display = 'none';
+                                                    e.currentTarget.style.display =
+                                                        'none';
                                                 }}
                                                 sx={{
                                                     display: 'block',
@@ -1100,10 +1250,10 @@ function Posts() {
                                             />
                                         )}
 
-
-
                                         <Chip
-                                            label={post.CATEGORY_NAME || '일반'}
+                                            label={
+                                                post.CATEGORY_NAME || '일반'
+                                            }
                                             size="small"
                                             sx={{
                                                 backgroundColor: lightColor,
@@ -1112,7 +1262,6 @@ function Posts() {
                                             }}
                                         />
                                     </ListItemButton>
-
 
                                     {/* 게시글 버튼 */}
                                     <Stack
@@ -1124,8 +1273,21 @@ function Posts() {
                                         {/* 좋아요 */}
                                         <IconButton
                                             size="small"
-                                            onClick={() => handleFeedAction('likes', post.POST_ID)}
-                                            color={postActions[post.POST_ID]?.liked ? 'error' : 'default'}
+                                            onClick={() =>
+                                                handleFeedAction(
+                                                    'likes',
+                                                    post.POST_ID
+                                                )
+                                            }
+                                            sx={{
+                                                '& .MuiSvgIcon-root': {
+                                                    color:
+                                                        postActions[post.POST_ID]
+                                                            ?.liked
+                                                            ? '#E53935'
+                                                            : iconColor
+                                                }
+                                            }}
                                         >
                                             {postActions[post.POST_ID]?.liked
                                                 ? <FavoriteRoundedIcon />
@@ -1135,7 +1297,16 @@ function Posts() {
                                         {/* 댓글 */}
                                         <IconButton
                                             size="small"
-                                            onClick={() => navigate(`/posts/${post.POST_ID}`)}
+                                            onClick={() =>
+                                                navigate(
+                                                    `/posts/${post.POST_ID}`
+                                                )
+                                            }
+                                            sx={{
+                                                '& .MuiSvgIcon-root': {
+                                                    color: iconColor
+                                                }
+                                            }}
                                         >
                                             <ChatBubbleOutlineRoundedIcon />
                                         </IconButton>
@@ -1143,8 +1314,21 @@ function Posts() {
                                         {/* 재게시 */}
                                         <IconButton
                                             size="small"
-                                            onClick={() => handleFeedAction('reposts', post.POST_ID)}
-                                            color={postActions[post.POST_ID]?.reposted ? 'success' : 'default'}
+                                            onClick={() =>
+                                                handleFeedAction(
+                                                    'reposts',
+                                                    post.POST_ID
+                                                )
+                                            }
+                                            sx={{
+                                                '& .MuiSvgIcon-root': {
+                                                    color:
+                                                        postActions[post.POST_ID]
+                                                            ?.reposted
+                                                            ? '#2E7D32'
+                                                            : iconColor
+                                                }
+                                            }}
                                         >
                                             <RepeatRoundedIcon />
                                         </IconButton>
@@ -1152,16 +1336,28 @@ function Posts() {
                                         {/* 북마크 */}
                                         <IconButton
                                             size="small"
-                                            onClick={() => handleFeedAction('bookmarks', post.POST_ID)}
-                                            color={postActions[post.POST_ID]?.bookmarked ? 'primary' : 'default'}
+                                            onClick={() =>
+                                                handleFeedAction(
+                                                    'bookmarks',
+                                                    post.POST_ID
+                                                )
+                                            }
+                                            sx={{
+                                                '& .MuiSvgIcon-root': {
+                                                    color:
+                                                        postActions[post.POST_ID]
+                                                            ?.bookmarked
+                                                            ? '#1976D2'
+                                                            : iconColor
+                                                }
+                                            }}
                                         >
-                                            {postActions[post.POST_ID]?.bookmarked
+                                            {postActions[post.POST_ID]
+                                                ?.bookmarked
                                                 ? <BookmarkRoundedIcon />
                                                 : <BookmarkBorderRoundedIcon />}
                                         </IconButton>
                                     </Stack>
-
-
 
                                     <Divider sx={dividerStyle} />
                                 </Box>
@@ -1189,7 +1385,9 @@ function Posts() {
                         slotProps={{
                             input: {
                                 startAdornment: (
-                                    <SearchRoundedIcon sx={{ color: pointColor, mr: 1 }} />
+                                    <SearchRoundedIcon
+                                        sx={{ color: pointColor, mr: 1 }}
+                                    />
                                 )
                             }
                         }}
@@ -1198,8 +1396,12 @@ function Posts() {
                                 borderRadius: 5,
                                 backgroundColor: whiteColor,
                                 '& fieldset': { borderColor },
-                                '&:hover fieldset': { borderColor: pointColor },
-                                '&.Mui-focused fieldset': { borderColor: pointColor }
+                                '&:hover fieldset': {
+                                    borderColor: pointColor
+                                },
+                                '&.Mui-focused fieldset': {
+                                    borderColor: pointColor
+                                }
                             }
                         }}
                     />
@@ -1222,7 +1424,11 @@ function Posts() {
                     <RecommendationRanking
                         {...recommendationCardProps}
                         title="추천 드라마 TOP 5"
-                        icon={<MovieRoundedIcon sx={{ verticalAlign: 'middle', mr: 1 }} />}
+                        icon={
+                            <MovieRoundedIcon
+                                sx={{ verticalAlign: 'middle', mr: 1 }}
+                            />
+                        }
                         items={dramas}
                         emptyMessage="아직 추천된 드라마가 없습니다."
                     />
@@ -1231,7 +1437,11 @@ function Posts() {
                     <RecommendationRanking
                         {...recommendationCardProps}
                         title="추천 영화 TOP 5"
-                        icon={<LocalMoviesRoundedIcon sx={{ verticalAlign: 'middle', mr: 1 }} />}
+                        icon={
+                            <LocalMoviesRoundedIcon
+                                sx={{ verticalAlign: 'middle', mr: 1 }}
+                            />
+                        }
                         items={movies}
                         emptyMessage="아직 추천된 영화가 없습니다."
                     />
@@ -1240,7 +1450,11 @@ function Posts() {
                     <RecommendationRanking
                         {...recommendationCardProps}
                         title="배우 랭킹 TOP 5"
-                        icon={<TrendingUpRoundedIcon sx={{ verticalAlign: 'middle', mr: 1 }} />}
+                        icon={
+                            <TrendingUpRoundedIcon
+                                sx={{ verticalAlign: 'middle', mr: 1 }}
+                            />
+                        }
                         items={actors}
                         emptyMessage="아직 추천된 배우가 없습니다."
                     />
@@ -1267,7 +1481,10 @@ function Posts() {
                         </Typography>
 
                         {posts.length === 0 ? (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography
+                                variant="body2"
+                                color="text.secondary"
+                            >
                                 아직 게시글이 없습니다.
                             </Typography>
                         ) : (
@@ -1292,9 +1509,14 @@ function Posts() {
                                     }}
                                 >
                                     <Box sx={{ minWidth: 0 }}>
-                                        <Typography variant="body2" fontWeight="bold" noWrap>
+                                        <Typography
+                                            variant="body2"
+                                            fontWeight="bold"
+                                            noWrap
+                                        >
                                             {post.TITLE}
                                         </Typography>
+
                                         <Typography
                                             variant="caption"
                                             color="text.secondary"
@@ -1311,9 +1533,14 @@ function Posts() {
 
                     {/* 커뮤니티 안내 */}
                     <Box sx={{ px: 1, py: 1 }}>
-                        <Typography fontWeight="bold" color={mainColor} mb={1}>
+                        <Typography
+                            fontWeight="bold"
+                            color={mainColor}
+                            mb={1}
+                        >
                             중드톡 커뮤니티 안내
                         </Typography>
+
                         <Typography
                             variant="caption"
                             color="text.secondary"
@@ -1322,6 +1549,7 @@ function Posts() {
                             서로 존중하며 대화해 주세요.
 
                             <br />
+
                             즐거운 팬 커뮤니티를 함께 만들어요.
                         </Typography>
                     </Box>

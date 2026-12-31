@@ -665,16 +665,27 @@ function MyPage() {
                         <Box sx={{ px: { xs: 2, md: 3 }, pb: 3 }}>
                             <Stack
                                 direction="row"
-                                alignItems="flex-end"
+                                alignItems="flex-start"
                                 spacing={2}
-                                sx={{ mt: -6, mb: 2 }}
+                                sx={{
+                                    mb: 2,
+                                    position: 'relative'
+                                }}
                             >
-                                <Box sx={{ position: 'relative', flexShrink: 0 }}>
+                                {/* 프로필 이미지만 배너와 겹치게 설정 */}
+                                <Box
+                                    sx={{
+                                        position: 'relative',
+                                        flexShrink: 0,
+                                        mt: '-48px',
+                                        zIndex: 1
+                                    }}
+                                >
                                     <Avatar
                                         src={profileImage || undefined}
                                         sx={{
-                                            width: 112,
-                                            height: 112,
+                                            width: { xs: 90, md: 112 },
+                                            height: { xs: 90, md: 112 },
                                             bgcolor: mainColor,
                                             color: whiteColor,
                                             fontSize: 38,
@@ -711,16 +722,34 @@ function MyPage() {
                                     </IconButton>
                                 </Box>
 
-                                <Box sx={{ pb: 1, minWidth: 0 }}>
+                                {/* 닉네임과 아이디는 배너 아래에 고정 */}
+                                <Box
+                                    sx={{
+                                        pt: 1.5,
+                                        minWidth: 0,
+                                        flex: 1
+                                    }}
+                                >
                                     <Typography
                                         variant="h5"
-                                        fontWeight="bold"
-                                        color={mainColor}
+                                        sx={{
+                                            fontWeight: 800,
+                                            color: mainColor,
+                                            textAlign: 'left',
+                                            overflowWrap: 'anywhere'
+                                        }}
                                     >
                                         {user?.nickname || '회원'}
                                     </Typography>
 
-                                    <Typography variant="body2" color="text.secondary">
+                                    <Typography
+                                        variant="body2"
+                                        sx={{
+                                            color: '#8A8178',
+                                            textAlign: 'left',
+                                            mt: 0.3
+                                        }}
+                                    >
                                         @{user?.loginId || 'jungtalk'}
                                     </Typography>
                                 </Box>
@@ -1046,7 +1075,7 @@ function MyPage() {
                                             borderRadius: 2
                                         }}
                                     >
-                                        포스터 이미지 선택
+                                        이미지 업로드
                                     </Button>
 
                                     {posterPreview && (
